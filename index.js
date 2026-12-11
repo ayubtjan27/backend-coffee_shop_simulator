@@ -3,12 +3,20 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const pool = require('./db');
+const { Pool } = require('pg');
+const roleplayRouter = require('./roleplay');
+const roleplayPool = process.env.ROLEPLAY_DATABASE_URL
+  ? new Pool({ connectionString: process.env.ROLEPLAY_DATABASE_URL })
+  : null;
 
 const app = express();
 const port = process.env.PORT || 3100;
 
 app.use(cors());
 app.use(express.json());
+app.use('/api/roleplay', roleplayPool ? roleplayRouter(roleplayPool) : (_req, res) => {
+  res.status(503).json({ error: 'roleplay_database_not_configured' });
+});
 
 const BIODATA_DETAIL_SELECT = `
   SELECT
