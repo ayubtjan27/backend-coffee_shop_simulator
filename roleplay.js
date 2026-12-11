@@ -1,5 +1,6 @@
 const { createHash, randomUUID } = require('node:crypto');
 const express = require('express');
+const coffeeShopProgress = require('./roleplay_coffee_shop');
 
 const MODES = new Set(['first_person_hands', 'second_person_back', 'third_person_follow']);
 const ZONES = new Set(['starter_hub', 'city_district', 'coffee_shop_district']);
@@ -121,7 +122,7 @@ async function updateProfile(pool, tokenHash, snapshot) {
   }
 }
 
-module.exports = function roleplayRouter(pool) {
+module.exports = function roleplayRouter(pool, gamePool) {
   const router = express.Router();
 
   router.use('/profile', (req, res, next) => {
@@ -143,6 +144,8 @@ module.exports = function roleplayRouter(pool) {
     const result = await updateProfile(pool, req.roleplayTokenHash, req.body);
     res.status(result.status).json(result.snapshot);
   });
+
+  router.use('/profile/coffee-shop', coffeeShopProgress(pool, gamePool));
 
   router.use((error, _req, res, _next) => {
     console.error('Roleplay storage failure:', error.code || error.name);

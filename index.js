@@ -14,7 +14,7 @@ const port = process.env.PORT || 3100;
 
 app.use(cors());
 app.use(express.json());
-app.use('/api/roleplay', roleplayPool ? roleplayRouter(roleplayPool) : (_req, res) => {
+app.use('/api/roleplay', roleplayPool ? roleplayRouter(roleplayPool, pool) : (_req, res) => {
   res.status(503).json({ error: 'roleplay_database_not_configured' });
 });
 
