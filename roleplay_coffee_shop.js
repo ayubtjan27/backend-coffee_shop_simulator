@@ -25,13 +25,14 @@ module.exports = function coffeeShopProgress(roleplayPool, gamePool) {
 
   router.use(async (req, res, next) => {
     const { rows: [owner] } = await roleplayPool.query(
-      `SELECT p.id FROM roleplay.players p
+      `SELECT p.id, to_jsonb(p)->>'username' AS username FROM roleplay.players p
        JOIN roleplay.player_job_contracts c ON c.player_id = p.id AND c.job_code = 'bartender'
        WHERE p.token_hash = $1`,
       [req.roleplayTokenHash],
     );
     if (!owner) return res.status(404).json({ error: 'roleplay_bartender_missing' });
     req.cafeOwner = owner.id;
+    req.cafeUsername = owner.username;
     next();
   });
 
@@ -46,16 +47,17 @@ module.exports = function coffeeShopProgress(roleplayPool, gamePool) {
     if (!integer(base, 0, MAX_INTEGER - 1) || !validProgress(progress)) {
       return res.status(400).json({ error: 'invalid_coffee_shop_progress' });
     }
+    const linked = req.cafeUsername != null;
     const saved = base === 0
       ? await gamePool.query(
-        `INSERT INTO roleplay_cafe.profiles (roleplay_player_id, revision, progress)
-         VALUES ($1, 1, $2) ON CONFLICT (roleplay_player_id) DO NOTHING RETURNING revision`,
-        [req.cafeOwner, progress],
+        `INSERT INTO roleplay_cafe.profiles (roleplay_player_id, revision, progress${linked ? ', username' : ''})
+         VALUES ($1, 1, $2${linked ? ', $3' : ''}) ON CONFLICT (roleplay_player_id) DO NOTHING RETURNING revision`,
+        linked ? [req.cafeOwner, progress, req.cafeUsername] : [req.cafeOwner, progress],
       )
       : await gamePool.query(
-        `UPDATE roleplay_cafe.profiles SET revision = revision + 1, progress = $2, updated_at = now()
+        `UPDATE roleplay_cafe.profiles SET revision = revision + 1, progress = $2, updated_at = now()${linked ? ', username = $4' : ''}
          WHERE roleplay_player_id = $1 AND revision = $3 RETURNING revision`,
-        [req.cafeOwner, progress, base],
+        linked ? [req.cafeOwner, progress, base, req.cafeUsername] : [req.cafeOwner, progress, base],
       );
     if (saved.rowCount) return res.json(saved.rows[0]);
 

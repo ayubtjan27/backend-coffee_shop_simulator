@@ -1,6 +1,7 @@
-const { createHash, randomUUID } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const express = require('express');
 const coffeeShopProgress = require('./roleplay_coffee_shop');
+const { cloudRouter, readAuth, resolveDevice, extendProfile, updateExtensions, validEquipment, validJobState } = require('./roleplay_cloud');
 
 const MODES = new Set(['first_person_hands', 'second_person_back', 'third_person_follow']);
 const ZONES = new Set(['starter_hub', 'city_district', 'coffee_shop_district']);
@@ -28,6 +29,10 @@ function validSnapshot(snapshot) {
       || typeof state.has_checkpoint !== 'boolean'
       || !ZONES.has(state.last_zone_id) || !MODES.has(state.camera_mode)
       || !Number.isFinite(state.last_rotation) || Math.abs(state.last_rotation) > 7) return false;
+
+  if (state.world_minute !== undefined && (!integer(state.world_minute, 0) || state.world_minute >= 1440)) return false;
+  if (state.equipment !== undefined && !validEquipment(state.equipment)) return false;
+  if (!validJobState(state)) return false;
 
   if (!state.is_bartender_contract_signed && (state.bartender_level !== 1 || state.bartender_xp !== 0)) return false;
   if (state.is_bartender_contract_signed && !state.has_checkpoint) return false;
@@ -111,6 +116,7 @@ async function updateProfile(pool, tokenHash, snapshot) {
         [player.id, state.last_zone_id, ...state.last_position, state.last_rotation, time],
       );
     }
+    await updateExtensions(client, player.id, state);
     const { rows: [stored] } = await client.query(READ_PROFILE, [tokenHash, 'bartender']);
     await client.query('COMMIT');
     return { status: 200, snapshot: toSnapshot(stored) };
@@ -125,24 +131,23 @@ async function updateProfile(pool, tokenHash, snapshot) {
 module.exports = function roleplayRouter(pool, gamePool) {
   const router = express.Router();
 
-  router.use('/profile', (req, res, next) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const match = /^Bearer ([A-Fa-f0-9]{64})$/.exec(req.get('authorization') || '');
-    if (!match) return res.status(401).json({ error: 'roleplay_token_required' });
-    req.roleplayTokenHash = createHash('sha256').update(match[1].toLowerCase()).digest('hex');
+  router.use('/profile', readAuth, async (req, _res, next) => {
+    req.roleplayTokenHash = await resolveDevice(pool, req.roleplayTokenHash);
     next();
   });
+
+  router.use('/cloud', cloudRouter(pool, gamePool, READ_PROFILE, toSnapshot));
 
   router.get('/profile', async (req, res) => {
     const { rows: [row] } = await pool.query(READ_PROFILE, [req.roleplayTokenHash, 'bartender']);
     if (!row) return res.status(404).json({ error: 'roleplay_profile_missing' });
-    res.json(toSnapshot(row));
+    res.json(await extendProfile(pool, req.roleplayTokenHash, toSnapshot(row)));
   });
 
   router.put('/profile', async (req, res) => {
     if (!validSnapshot(req.body)) return res.status(400).json({ error: 'invalid_roleplay_snapshot' });
     const result = await updateProfile(pool, req.roleplayTokenHash, req.body);
-    res.status(result.status).json(result.snapshot);
+    res.status(result.status).json(await extendProfile(pool, req.roleplayTokenHash, result.snapshot));
   });
 
   router.use('/profile/coffee-shop', coffeeShopProgress(pool, gamePool));

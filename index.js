@@ -11,6 +11,7 @@ const roleplayPool = process.env.ROLEPLAY_DATABASE_URL
 
 const app = express();
 const port = process.env.PORT || 3100;
+const roleplayPlayerCode = /^RPG_[a-f0-9]{32}$/;
 
 app.use(cors());
 app.use(express.json());
@@ -197,6 +198,10 @@ app.post('/api/biodata', async (req, res) => {
       player_code && String(player_code).trim() !== ''
         ? String(player_code).trim()
         : `PLY_${Date.now()}`;
+    if (roleplayPlayerCode.test(generatedCode)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ status: 'error', message: 'Kode ini dikelola oleh Roleplay' });
+    }
 
     const cashValue = Number(initial_cash) >= 0 ? Number(initial_cash) : 150000;
 
@@ -346,6 +351,10 @@ app.put('/api/biodata/:id', async (req, res) => {
     }
 
     const current = existing.rows[0];
+    if (roleplayPlayerCode.test(current.player_code)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ status: 'error', message: 'Profil ini dikelola oleh Roleplay' });
+    }
     const body = req.body;
 
     await client.query('BEGIN');
@@ -521,6 +530,11 @@ app.delete('/api/biodata/:id', async (req, res) => {
 
     await client.query('BEGIN');
 
+    const owner = await client.query('SELECT player_code FROM biodata WHERE id = $1', [id]);
+    if (roleplayPlayerCode.test(owner.rows[0]?.player_code)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ status: 'error', message: 'Profil ini dikelola oleh Roleplay' });
+    }
     const deleted = await client.query(
       'DELETE FROM biodata WHERE id = $1 RETURNING id, display_name, business_name',
       [id]
@@ -685,7 +699,7 @@ app.post('/api/businesses', async (req, res) => {
     await client.query('BEGIN');
 
     const ownerRes = await client.query(
-      'SELECT id, game_category_id, cash, reputation FROM biodata WHERE id = $1',
+      'SELECT id, game_category_id, cash, reputation, player_code FROM biodata WHERE id = $1',
       [ownerId]
     );
     if (ownerRes.rows.length === 0) {
@@ -694,6 +708,10 @@ app.post('/api/businesses', async (req, res) => {
         status: 'error',
         message: 'Biodata pemilik (biodata_id) tidak ditemukan',
       });
+    }
+    if (roleplayPlayerCode.test(ownerRes.rows[0].player_code)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ status: 'error', message: 'Profil ini dikelola oleh Roleplay' });
     }
 
     let categoryRow;
