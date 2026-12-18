@@ -61,7 +61,7 @@ async function resolveDevice(pool, tokenHash) {
   }
 }
 
-async function transaction(pool, operation) {
+async function transaction(pool, operation, conflict = 'cloud_link_unavailable') {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -70,7 +70,7 @@ async function transaction(pool, operation) {
     return result;
   } catch (error) {
     await client.query('ROLLBACK');
-    if (error.code === '23505') return { status: 409, body: { error: 'cloud_link_unavailable' } };
+    if (error.code === '23505') return { status: 409, body: { error: conflict } };
     throw error;
   } finally {
     client.release();
@@ -278,4 +278,7 @@ async function updateExtensions(client, playerId, state) {
   );
 }
 
-module.exports = { cloudRouter, readAuth, resolveDevice, extendProfile, updateExtensions, validEquipment, validJobState };
+module.exports = {
+  cloudRouter, readAuth, resolveDevice, extendProfile, updateExtensions, validEquipment, validJobState,
+  transaction, connectAccount, hash,
+};

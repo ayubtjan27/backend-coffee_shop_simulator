@@ -2,6 +2,9 @@ const { randomUUID } = require('node:crypto');
 const express = require('express');
 const coffeeShopProgress = require('./roleplay_coffee_shop');
 const { cloudRouter, readAuth, resolveDevice, extendProfile, updateExtensions, validEquipment, validJobState } = require('./roleplay_cloud');
+const { characterRouter } = require('./roleplay_character');
+const { avatarsRouter } = require('./roleplay_avatars');
+const googleRouter = require('./roleplay_google');
 
 const MODES = new Set(['first_person_hands', 'second_person_back', 'third_person_follow']);
 const ZONES = new Set(['starter_hub', 'city_district', 'coffee_shop_district']);
@@ -137,6 +140,9 @@ module.exports = function roleplayRouter(pool, gamePool) {
   });
 
   router.use('/cloud', cloudRouter(pool, gamePool, READ_PROFILE, toSnapshot));
+  router.use('/character', characterRouter(pool));
+  router.use('/avatars', avatarsRouter(pool));
+  router.use('/auth/google', googleRouter(pool));
 
   router.get('/profile', async (req, res) => {
     const { rows: [row] } = await pool.query(READ_PROFILE, [req.roleplayTokenHash, 'bartender']);
