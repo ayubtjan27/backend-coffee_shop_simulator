@@ -4,6 +4,7 @@ const coffeeShopProgress = require('./roleplay_coffee_shop');
 const { cloudRouter, readAuth, resolveDevice, extendProfile, updateExtensions, validEquipment, validJobState } = require('./roleplay_cloud');
 const { characterRouter } = require('./roleplay_character');
 const { avatarsRouter } = require('./roleplay_avatars');
+const { attributesRouter } = require('./roleplay_attributes');
 const googleRouter = require('./roleplay_google');
 
 const MODES = new Set(['first_person_hands', 'second_person_back', 'third_person_follow']);
@@ -141,6 +142,7 @@ module.exports = function roleplayRouter(pool, gamePool) {
 
   router.use('/cloud', cloudRouter(pool, gamePool, READ_PROFILE, toSnapshot));
   router.use('/character', characterRouter(pool));
+  router.use('/character-state', attributesRouter(pool));
   router.use('/avatars', avatarsRouter(pool));
   router.use('/auth/google', googleRouter(pool));
 
